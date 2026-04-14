@@ -1,5 +1,7 @@
 import numpy as np
 
+from classes.base_model import BaseModel
+
 
 class Node:
     """A single node in the decision tree (internal or leaf)."""
@@ -17,14 +19,14 @@ class Node:
         return self.value is not None
 
 
-class DecisionTree:
+class DecisionTree(BaseModel):
     """
     Decision tree supporting both classification and regression.
     Uses weighted information gain (entropy) for classification and
     weighted variance reduction for regression to select splits.
     """
 
-    def __init__(self, max_depth=None, min_samples_split=2, task="classification"):
+    def __init__(self, max_depth=None, min_samples_split=2, task="classification", max_features=None, random_state=None):
         """
         Parameters
         ----------
@@ -34,10 +36,20 @@ class DecisionTree:
             Minimum samples required to attempt a split.
         task : str
             "classification" (default) or "regression".
+        max_features : int, float, or None
+            Number of features to consider at each split.
+            If None: all features (standard decision tree).
+            If float: fraction of n_features.
+            If int: exact number of features.
+        random_state : int or None
+            Seed for reproducibility.
         """
         self.max_depth = max_depth
         self.min_samples_split = min_samples_split
         self.task = task
+        self.max_features = max_features
+        self.random_state = random_state
+        self.rng = None
         self.root = None
 
     def fit(self, X, y, sample_weights=None):
@@ -48,6 +60,8 @@ class DecisionTree:
         if sample_weights is None:
             sample_weights = np.ones(len(y)) / len(y)
 
+        self.rng = np.random.default_rng(self.random_state)
+        self.n_features = X.shape[1]
         self.root = self._fit(X, y, sample_weights, depth=0)
         return self
 
@@ -95,7 +109,19 @@ class DecisionTree:
         n_samples, n_features = X.shape
         parent_score = self._impurity(y, weights)
 
-        for feature in range(n_features):
+        # Get random subset of features if max_features is specified
+        if self.max_features is None:
+            features_to_try = range(n_features)
+        else:
+            # Determine number of features
+            if isinstance(self.max_features, float):
+                n_try = max(1, int(self.max_features * n_features))
+            else:
+                n_try = self.max_features
+            # Randomly select features at this split
+            features_to_try = self.rng.choice(n_features, size=min(n_try, n_features), replace=False)
+
+        for feature in features_to_try:
             sorted_vals = np.sort(np.unique(X[:, feature]))
             # Use midpoints between adjacent unique values as split candidates
             thresholds = (sorted_vals[:-1] + sorted_vals[1:]) / 2.0

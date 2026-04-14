@@ -80,3 +80,65 @@ class Bagging(BaseModel):
         n_samples = X.shape[0]
         indices = rng.choice(n_samples, size=n_samples, replace=True)
         return X[indices], y[indices]
+
+
+class RandomForest(Bagging):
+    """
+    Random Forest ensemble.
+    Bagged decision trees with random feature selection at each node.
+    """
+
+    def __init__(self, n_trees=5, max_depth=None, min_samples_split=2,
+                 task="classification", random_state=None, max_features=None):
+        """
+        Parameters
+        ----------
+        n_trees : int
+            Number of bootstrap trees to train.
+        max_depth : int or None
+            Maximum depth of each individual tree.
+        min_samples_split : int
+            Minimum samples required to split a node.
+        task : str
+            "classification" (default) or "regression".
+        random_state : int or None
+            Seed for reproducibility.
+        max_features : int, float, or None
+            Number of features to consider at each split.
+            If None: sqrt(n_features) for classification, n_features for regression.
+            If float: fraction of n_features.
+            If int: exact number of features.
+        """
+        super().__init__(n_trees, max_depth, min_samples_split, task, random_state)
+        self.max_features = max_features
+
+    def fit(self, X, y, sample_weights=None):
+        """Train n_trees decision trees on bootstrap samples with random features at each split."""
+        X = np.asarray(X)
+        y = np.asarray(y)
+        n_features = X.shape[1]
+
+        self.trees = []
+        rng = np.random.default_rng(self.random_state)
+
+        # Determine max_features if not specified
+        if self.max_features is None:
+            max_features = int(np.sqrt(n_features)) if self.task == "classification" else n_features
+        elif isinstance(self.max_features, float):
+            max_features = max(1, int(self.max_features * n_features))
+        else:
+            max_features = self.max_features
+
+        for _ in range(self.n_trees):
+            X_sample, y_sample = self._generate_sample(X, y, rng)
+            tree = DecisionTree(
+                max_depth=self.max_depth,
+                min_samples_split=self.min_samples_split,
+                task=self.task,
+                max_features=max_features,
+                random_state=rng.integers(0, 2**31),
+            )
+            tree.fit(X_sample, y_sample)
+            self.trees.append(tree)
+
+        return self
